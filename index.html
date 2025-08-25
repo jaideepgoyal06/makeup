@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>AI-Powered Personalized Makeup Recommendations</title>
+  <meta name="description" content="Upload a selfie, detect your skin tone & undertone, and get shade-matched product suggestions from top brands." />
+  <style>
+    :root{
+      --bg:#0b0f1a;--panel:#0f1526;--soft:#141b31;--muted:#8fa0c2;--text:#e8eefc;--accent:#8b5cf6;--accent-2:#22d3ee;--ok:#34d399;--warn:#f59e0b;--err:#ef4444;--outline:rgba(255,255,255,.08);
+      --shadow: 0 10px 30px rgba(0,0,0,.4), inset 0 1px 0 rgba(255,255,255,.03);
+      --radius: 18px;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0; font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji","Segoe UI Emoji";
+      color:var(--text); background: radial-gradient(1200px 600px at 80% -10%, rgba(139,92,246,.3), transparent),
+                radial-gradient(1000px 500px at 10% 110%, rgba(34,211,238,.25), transparent), var(--bg);
+      letter-spacing:.2px;
+    }
+    header{
+      position:sticky; top:0; z-index:5; backdrop-filter: blur(8px);
+      background: linear-gradient(180deg, rgba(11,15,26,.9), rgba(11,15,26,.6));
+      border-bottom:1px solid var(--outline);
+    }
+    .wrap{max-width:1100px; margin:0 auto; padding:18px 20px}
+    .hero{
+      display:grid; grid-template-columns:1.1fr .9fr; gap:26px; align-items:center; padding:30px 20px 10px;
+    }
+    .brand{display:flex; gap:10px; align-items:center; font-weight:700}
+    .logo{width:36px; height:36px; border-radius:12px; background:linear-gradient(135deg,var(--accent),var(--accent-2)); box-shadow: var(--shadow)}
+    h1{font-size:clamp(28px,5vw,44px); margin:8px 0}
+    .tag{color:var(--muted); font-size:clamp(14px,2.2vw,16px)}
+    .panel{background: var(--panel); border:1px solid var(--outline); border-radius: var(--radius); box-shadow: var(--shadow)}
+    .actions{display:flex; gap:12px; flex-wrap:wrap; margin-top:14px}
+    .btn{
+      appearance:none; border:none; cursor:pointer; padding:12px 16px; border-radius:14px; font-weight:600; color:#0b0f1a;
+      background:linear-gradient(135deg,var(--accent),var(--accent-2)); box-shadow: 0 6px 18px rgba(139,92,246,.35); transition:.2s transform,.2s box-shadow, .2s opacity;
+    }
+    .btn.secondary{background:#1b2440; color:var(--text); border:1px solid var(--outline); box-shadow:none}
+    .btn:active{transform:translateY(1px)}
+    .grid{display:grid; grid-template-columns: repeat(12, 1fr); gap:20px}
+
+    /* Upload card */
+    .card{padding:16px}
+    .upload{grid-column: span 6;}
+    .preview{grid-column: span 6;}
+    @media (max-width: 880px){ .hero{grid-template-columns:1fr} .upload,.preview{grid-column: span 12;} }
+
+    .drop{position:relative; border:2px dashed rgba(255,255,255,.12); border-radius:14px; padding:18px; text-align:center; background:var(--soft)}
+    .drop.dragover{border-color:var(--accent)}
+    .drop input{position:absolute; inset:0; opacity:0; cursor:pointer}
+    .drop p{margin:8px 0 0; color:var(--muted)}
+
+    .preview .frame{display:grid; grid-template-columns: 1fr; gap:12px}
+    .imgbox{position:relative; overflow:hidden; border-radius:14px; background:#000; aspect-ratio: 4/5; border:1px solid var(--outline)}
+    canvas#photo{width:100%; height:100%; display:block}
+    .sampler{position:absolute; width:70px; height:70px; border-radius:50%; border:2px solid #fff7; outline:2px solid #0006; box-shadow:0 6px 20px #000a; left:50%; top:50%; transform:translate(-50%,-50%); pointer-events:none}
+    .sample-tip{font-size:12px; color:var(--muted)}
+
+    /* Results */
+    .results{grid-column: span 12}
+    .chips{display:flex; flex-wrap:wrap; gap:8px}
+    .chip{background:#1b2440; border:1px solid var(--outline); border-radius:999px; padding:6px 10px; font-size:12px; color:#cdd8f8}
+    .tone-swatch{width:24px; height:24px; border-radius:6px; border:1px solid #0005; display:inline-block; vertical-align:middle}
+
+    .palette{display:flex; gap:10px; margin:10px 0 0}
+    .sw{height:34px; width:34px; border-radius:8px; border:1px solid #0006}
+
+    .controls{display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-top:8px}
+    .slider{flex:1}
+    input[type=range]{width:100%}
+
+    /* Suggestions */
+    .suggestions{grid-column: span 12}
+    .toolbar{display:flex; gap:10px; flex-wrap:wrap; align-items:center; justify-content:space-between; margin-bottom:8px}
+    .search{display:flex; gap:10px; align-items:center}
+    .search input{background:#11162a; color:var(--text); border:1px solid var(--outline); padding:10px 12px; border-radius:12px; min-width:240px}
+    select{background:#11162a; color:var(--text); border:1px solid var(--outline); padding:10px 12px; border-radius:12px}
+
+    .cards{display:grid; grid-template-columns: repeat(auto-fill, minmax(240px,1fr)); gap:14px}
+    .cardx{background:#0e1428; border:1px solid var(--outline); border-radius:16px; padding:12px; display:flex; gap:10px; box-shadow: var(--shadow)}
+    .img{width:64px; height:64px; border-radius:12px; border:1px solid #0006; background:linear-gradient(180deg,#334,#223); flex-shrink:0}
+    .meta{flex:1}
+    .title{font-weight:700; font-size:14px}
+    .brand{font-size:12px; color:#b9c7e9}
+    .shade{font-size:12px; margin-top:4px}
+    .badge{font-size:11px; padding:2px 6px; background:#111b34; border:1px solid var(--outline); border-radius:999px; margin-left:6px}
+    .buy{margin-top:10px; display:flex; gap:8px}
+    .link{padding:8px 10px; border-radius:10px; background: #1b2440; color:var(--text); border:1px solid var(--outline); font-size:12px; text-decoration:none}
+
+    footer{opacity:.7; text-align:center; padding:40px 10px 80px; font-size:13px}
+    .mono{font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;}
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap brand">
+      <div class="logo"></div>
+      <div>ChromaMatch · <span class="mono">AI Makeup Recs</span></div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="hero panel">
+      <div>
+        <h1>Click. Upload. Discover Your Perfect Match.</h1>
+        <p class="tag">Upload a clear photo, we estimate your <strong>skin tone</strong> & <strong>undertone</strong>, then suggest foundations, concealers, and lip shades across top brands.</p>
+        <div class="actions">
+          <label class="btn" for="file">Upload Photo</label>
+          <button id="demoBtn" class="btn secondary">Use Demo Image</button>
+          <button id="resetBtn" class="btn secondary">Reset</button>
+        </div>
+      </div>
+      <div class="panel card">
+        <div class="grid">
+          <div class="upload" id="uploadCard">
+            <div class="drop" id="drop">
+              <input type="file" id="file" accept="image/*" />
+              <h3>Drop image here or click to browse</h3>
+              <p>Tip: face well-lit, no heavy filters. You can drag the sampler circle to a skin area.</p>
+            </div>
+          </div>
+          <div class="preview">
+            <div class="frame">
+              <div class="imgbox">
+                <canvas id="photo"></canvas>
+                <div id="sampler" class="sampler" title="Drag to sample skin"></div>
+              </div>
+              <div class="sample-tip">Move the circle over cheek/forehead for best results.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel card grid" style="margin-top:20px">
+      <div class="results">
+        <h2 style="margin:4px 0 8px">Your Tone Snapshot</h2>
+        <div class="chips">
+          <div class="chip">Hex: <span id="hex">—</span> <span id="hexSwatch" class="tone-swatch" style="margin-left:8px"></span></div>
+          <div class="chip">Depth: <strong id="depth">—</strong></div>
+          <div class="chip">Undertone: <strong id="undertone">—</strong></div>
+          <div class="chip">Confidence: <strong id="conf">—</strong></div>
+        </div>
+        <div class="controls">
+          <label>Fine-tune shade:</label>
+          <div class="slider"><input id="tune" type="range" min="-20" max="20" step="1" value="0" /></div>
+          <span class="chip">Δ <span id="tuneVal">0</span></span>
+        </div>
+        <div class="palette" id="palette"></div>
+      </div>
+    </section>
+
+    <section class="panel card grid" style="margin-top:20px">
+      <div class="suggestions">
+        <div class="toolbar">
+          <div class="search">
+            <input id="q" type="text" placeholder="Search brand or product..." />
+            <select id="brandFilter"></select>
+            <select id="catFilter">
+              <option value="">All Categories</option>
+              <option>Foundation</option>
+              <option>Concealer</option>
+              <option>Lipstick</option>
+              <option>Blush</option>
+              <option>Powder</option>
+            </select>
+          </div>
+          <div class="chips">
+            <span class="chip">Auto-matched: <span id="matchCount">0</span></span>
+          </div>
+        </div>
+        <div class="cards" id="cards"></div>
+      </div>
+    </section>
+
+    <footer>
+      <div>Disclaimer: This is an in-browser estimator using the sampled pixels. Always verify shades in-store or with official brand finders.</div>
+    </footer>
+  </main>
+
+  <script>
+    // ---- Utilities ----
+    const clamp=(v,min,max)=>Math.min(max,Math.max(min,v));
+    const toHex = (v)=> ('0'+v.toString(16)).slice(-2);
+    const rgbToHex = ({r,g,b})=>`#${toHex(r)}${toHex(g)}${toHex(b)}`;
+    const getLuma=({r,g,b})=>0.2126*r+0.7152*g+0.0722*b; // perceived brightness
+    const lighten=(c,amt)=>({r:clamp(Math.round(c.r+amt),0,255),g:clamp(Math.round(c.g+amt),0,255),b:clamp(Math.round(c.b+amt),0,255)});
+
+    function detectUndertone({r,g,b}){
+      // Simple heuristic: compare red-blue warmth, and overall saturation vs green cast
+      const rb = r - b; // warm if positive
+      const gb = g - b; // olive if greenish vs blue
+      if (rb > 12 && gb > -5) return 'Warm';
+      if (rb < -8) return 'Cool';
+      if (gb > 18 && Math.abs(rb) < 10) return 'Olive';
+      return 'Neutral';
+    }
+
+    function mapDepth(luma){
+      // Map to common shade depth buckets
+      if (luma >= 215) return 'Very Fair';
+      if (luma >= 185) return 'Fair';
+      if (luma >= 155) return 'Light';
+      if (luma >= 125) return 'Light-Medium';
+      if (luma >= 100) return 'Medium';
+      if (luma >= 80)  return 'Tan';
+      if (luma >= 60)  return 'Deep';
+      return 'Very Deep';
+    }
+
+    // ---- Demo + Canvas setup ----
+    const fileInput = document.getElementById('file');
+    const drop = document.getElementById('drop');
+    const canvas = document.getElementById('photo');
+    const sampler = document.getElementById('sampler');
+    const ctx = canvas.getContext('2d');
+    let img = new Image();
+    let imgLoaded=false;
+    let current={r:200,g:170,b:150};
+
+    function loadImage(src){
+      return new Promise((res,rej)=>{ const im=new Image(); im.crossOrigin='anonymous'; im.onload=()=>res(im); im.onerror=rej; im.src=src;});
+    }
+
+    async function useDemo(){
+      // A minimal embedded demo image (tiny base64) – neutral light skin tone placeholder
+      const demo = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wCEAAkGBxAQEA8QDxAQDw8PDw8QDw8PDw8PDw8PFREWFhURGBggHSggGBolGxUVITEhJSkrLi4uFx8zODMsNygtLisBCgoKDg0OGxAQGy0fICUtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLf/AABEIAAsAFAMBIgACEQEDEQH/xAAWAAEBAQAAAAAAAAAAAAAAAAAABQb/xAAeEAACAQQDAQAAAAAAAAAAAAABAgMABAURITFB4f/EABcBAAMBAAAAAAAAAAAAAAAAAAECBAX/xAAaEQABAwADAAAAAAAAAAAAAAABAAIDERIx/9oADAMBAAIRAxEAPwB9m8m9Jqg4ZkE7j0m4f9n3b0l8r2zEw3a6x2m2Xq8m9V1yEw3C0wQwQwQz6b7Q8Y9m9o3pmrZ0fM0p6qv9f5ZJjR3Uu9q0Hh/DT5ZP3Yq7u+f8A/9k=';
+      const im = await loadImage(demo);
+      drawImageToCanvas(im);
+    }
+
+    function drawImageToCanvas(image){
+      img=image; imgLoaded=true;
+      // Fit image into canvas preserving aspect ratio (4:5 area)
+      const box = document.querySelector('.imgbox');
+      const w = Math.floor(box.clientWidth);
+      const h = Math.floor(box.clientHeight);
+      canvas.width=w; canvas.height=h;
+      ctx.fillStyle='#000'; ctx.fillRect(0,0,w,h);
+      const r = Math.min(w/image.width, h/image.height);
+      const nw = Math.floor(image.width*r); const nh = Math.floor(image.height*r);
+      const ox = Math.floor((w-nw)/2); const oy = Math.floor((h-nh)/2);
+      ctx.drawImage(image, ox, oy, nw, nh);
+      // Center sampler
+      sampler.style.left='50%'; sampler.style.top='50%';
+      analyzeAtSampler();
+    }
+
+    // Drag sampler
+    (function enableSamplerDrag(){
+      let dragging=false; let sx=0, sy=0;
+      const box = document.querySelector('.imgbox');
+      const onDown=(e)=>{ dragging=true; sx=e.clientX; sy=e.clientY; sampler.style.transition='none'; }
+      const onMove=(e)=>{
+        if(!dragging) return;
+        const rect = box.getBoundingClientRect();
+        const x = clamp(e.clientX-rect.left, 20, rect.width-20);
+        const y = clamp(e.clientY-rect.top, 20, rect.height-20);
+        sampler.style.left = x+'px'; sampler.style.top = y+'px';
+        analyzeAtSampler();
+      }
+      const onUp=()=>{ dragging=false; sampler.style.transition='transform .15s'; }
+      sampler.addEventListener('mousedown', onDown);
+      window.addEventListener('mousemove', onMove);
+      window.addEventListener('mouseup', onUp);
+    })();
+
+    function getSampleAt(x, y, radius=20){
+      const imgData = ctx.getImageData(x-radius, y-radius, radius*2, radius*2).data;
+      // Average, excluding very dark/light pixels which are likely shadows/highlights
+      let r=0,g=0,b=0,c=0;
+      for(let i=0;i<imgData.length;i+=4){
+        const R=imgData[i], G=imgData[i+1], B=imgData[i+2], A=imgData[i+3];
+        if(A<200) continue; // ignore transparent
+        const luma = getLuma({r:R,g:G,b:B});
+        if(luma<40 || luma>235) continue; // discard extremes
+        r+=R; g+=G; b+=B; c++;
+      }
+      if(c===0) return {r:200,g:170,b:150, conf: 'Low'};
+      return {r:Math.round(r/c), g:Math.round(g/c), b:Math.round(b/c), conf: c>800? 'High': (c>300? 'Medium':'Low')};
+    }
+
+    function analyzeAtSampler(){
+      if(!imgLoaded) return;
+      const rect = canvas.getBoundingClientRect();
+      const box = document.querySelector('.imgbox').getBoundingClientRect();
+      const sx = parseFloat(getComputedStyle(sampler).left)-box.left;
+      const sy = parseFloat(getComputedStyle(sampler).top)-box.top;
+      // coords relative to canvas
+      const x = clamp(Math.round(sx), 10, rect.width-10);
+      const y = clamp(Math.round(sy), 10, rect.height-10);
+      const base = getSampleAt(x, y, 24);
+      current = {r:base.r,g:base.g,b:base.b};
+      updateUI(base.conf);
+    }
+
+    function updateUI(conf='—'){
+      const tuned = lighten(current, parseInt(tune.value,10));
+      const hex = rgbToHex(tuned);
+      const luma = getLuma(tuned);
+      const depth = mapDepth(luma);
+      const undertone = detectUndertone(tuned);
+      document.getElementById('hex').textContent = hex.toUpperCase();
+      document.getElementById('hexSwatch').style.background = hex;
+      document.getElementById('depth').textContent = depth;
+      document.getElementById('undertone').textContent = undertone;
+      document.getElementById('conf').textContent = conf;
+      document.getElementById('tuneVal').textContent = tune.value;
+      renderPalette(tuned);
+      renderSuggestions({hex, depth, undertone});
+    }
+
+    function renderPalette(c){
+      const pal = document.getElementById('palette'); pal.innerHTML='';
+      const steps=[-30,-15,0,15,30].map(d=>lighten(c,d));
+      steps.forEach(s=>{
+        const div=document.createElement('div'); div.className='sw'; div.style.background=rgbToHex(s); pal.appendChild(div);
+      });
+    }
+
+    // ---- Product DB (sample) ----
+    const DB=[
+      {brand:'Fenty Beauty', product:'Pro Filt\'r Soft Matte Foundation', category:'Foundation', undertones:['Warm','Neutral','Cool','Olive'], depths:['Very Fair','Fair','Light','Light-Medium','Medium','Tan','Deep','Very Deep'], note:'Long-wear, many shades.'},
+      {brand:'Maybelline', product:'Fit Me Matte + Poreless', category:'Foundation', undertones:['Warm','Neutral','Cool'], depths:['Fair','Light','Light-Medium','Medium','Tan','Deep'], note:'Budget-friendly classic.'},
+      {brand:'L\'Oréal Paris', product:'True Match Super-Blendable', category:'Foundation', undertones:['Warm','Neutral','Cool'], depths:['Very Fair','Fair','Light','Light-Medium','Medium','Tan','Deep'], note:'Drugstore with undertone codes.'},
+      {brand:'MAC', product:'Studio Fix Fluid SPF 15', category:'Foundation', undertones:['Warm','Neutral','Cool'], depths:['Fair','Light','Light-Medium','Medium','Tan','Deep','Very Deep'], note:'Pro fave.'},
+      {brand:'NARS', product:'Sheer Glow Foundation', category:'Foundation', undertones:['Warm','Neutral','Cool'], depths:['Light','Light-Medium','Medium','Tan','Deep'], note:'Radiant finish.'},
+      {brand:'Huda Beauty', product:'#FauxFilter Luminous Matte', category:'Foundation', undertones:['Warm','Neutral','Cool','Olive'], depths:['Light','Medium','Tan','Deep','Very Deep'], note:'Full coverage.'},
+      {brand:'Estée Lauder', product:'Double Wear Stay-in-Place', category:'Foundation', undertones:['Warm','Neutral','Cool'], depths:['Fair','Light','Light-Medium','Medium','Tan','Deep','Very Deep'], note:'Very long-wear.'},
+      {brand:'Rare Beauty', product:'Liquid Touch Concealer', category:'Concealer', undertones:['Warm','Neutral','Cool'], depths:['Fair','Light','Light-Medium','Medium','Tan','Deep'], note:'Lightweight.'},
+      {brand:'LA Girl', product:'Pro Conceal HD', category:'Concealer', undertones:['Warm','Neutral','Cool'], depths:['Fair','Light','Medium','Tan','Deep','Very Deep'], note:'Affordable range.'},
+      {brand:'Maybelline', product:'Instant Age Rewind', category:'Concealer', undertones:['Warm','Neutral','Cool'], depths:['Fair','Light','Medium','Tan','Deep'], note:'Cult favorite.'},
+      {brand:'Charlotte Tilbury', product:'Airbrush Flawless Powder', category:'Powder', undertones:['Neutral'], depths:['Fair','Light','Medium','Tan','Deep'], note:'Smoothing pressed powder.'},
+      {brand:'Fenty Beauty', product:'Cheeks Out Cream Blush (Fenty Glow)', category:'Blush', undertones:['Warm','Neutral','Cool'], depths:['Light','Light-Medium','Medium','Tan','Deep'], note:'Blendable.'},
+      {brand:'MAC', product:'Powder Blush (Melba)', category:'Blush', undertones:['Warm','Neutral'], depths:['Fair','Light','Light-Medium','Medium'], note:'Matte peach.'},
+      {brand:'Maybelline', product:'SuperStay Matte Ink', category:'Lipstick', undertones:['Warm','Neutral','Cool'], depths:['Fair','Light','Medium','Tan','Deep','Very Deep'], note:'Long-wear liquid lipstick.'},
+      {brand:'Dior', product:'Rouge Dior Lipstick', category:'Lipstick', undertones:['Warm','Neutral','Cool'], depths:['Fair','Light','Medium','Tan','Deep'], note:'Satin/bold shades.'}
+    ];
+
+    const BRAND_SET=[...new Set(DB.map(x=>x.brand))];
+
+    // Map tone to shade label examples per brand (simplified; in real app these would be exact shade codes)
+    const SHADE_MAP={
+      'Fenty Beauty':{
+        'Very Fair':{Warm:'120W', Neutral:'110N', Cool:'100C', Olive:'145O'},
+        'Fair':{Warm:'150W', Neutral:'140N', Cool:'130C', Olive:'185O'},
+        'Light':{Warm:'210W', Neutral:'200N', Cool:'180C', Olive:'235O'},
+        'Light-Medium':{Warm:'260W', Neutral:'240N', Cool:'230C', Olive:'255O'},
+        'Medium':{Warm:'310W', Neutral:'300N', Cool:'290C', Olive:'345O'},
+        'Tan':{Warm:'360W', Neutral:'345N', Cool:'330C', Olive:'385O'},
+        'Deep':{Warm:'420W', Neutral:'410N', Cool:'400C', Olive:'445O'},
+        'Very Deep':{Warm:'470W', Neutral:'450N', Cool:'440C', Olive:'485O'}
+      },
+      'Maybelline':{
+        'Fair':{Warm:'118 Warm Ivory', Neutral:'115 Ivory', Cool:'110 Porcelain'},
+        'Light':{Warm:'220 Natural Beige', Neutral:'120 Classic Ivory', Cool:'130 Buff'},
+        'Light-Medium':{Warm:'230 Natural Buff', Neutral:'228 Soft Tan', Cool:'125 Nude Beige'},
+        'Medium':{Warm:'310 Sun Beige', Neutral:'312 Golden', Cool:'220 Natural Beige'},
+        'Tan':{Warm:'330 Toffee', Neutral:'332 Golden Caramel', Cool:'334 Warm Sun'},
+        'Deep':{Warm:'356 Warm Coconut', Neutral:'355 Coconut', Cool:'362 Truffle'}
+      },
+      'L\'Oréal Paris':{
+        'Fair':{Warm:'W1', Neutral:'N1', Cool:'C1'},
+        'Light':{Warm:'W2', Neutral:'N2', Cool:'C2'},
+        'Light-Medium':{Warm:'W3', Neutral:'N3', Cool:'C3'},
+        'Medium':{Warm:'W4', Neutral:'N4', Cool:'C4'},
+        'Tan':{Warm:'W6', Neutral:'N6', Cool:'C6'},
+        'Deep':{Warm:'W8', Neutral:'N8', Cool:'C8'}
+      },
+      'MAC':{
+        'Fair':{Warm:'NC10', Neutral:'N12', Cool:'NW10'},
+        'Light':{Warm:'NC20', Neutral:'N20', Cool:'NW20'},
+        'Light-Medium':{Warm:'NC30', Neutral:'N30', Cool:'NW30'},
+        'Medium':{Warm:'NC35', Neutral:'N35', Cool:'NW35'},
+        'Tan':{Warm:'NC42', Neutral:'N42', Cool:'NW42'},
+        'Deep':{Warm:'NC50', Neutral:'N50', Cool:'NW50'},
+        'Very Deep':{Warm:'NC60', Neutral:'N60', Cool:'NW60'}
+      }
+    };
+
+    function bestShade(brand, depth, undertone){
+      const b = SHADE_MAP[brand];
+      if(!b) return null;
+      const table = b[depth] || b['Medium'];
+      const key = (table[undertone]!=null)? undertone : (table['Neutral']? 'Neutral' : Object.keys(table)[0]);
+      return table[key];
+    }
+
+    // ---- Rendering cards ----
+    function renderSuggestions({hex, depth, undertone}){
+      const q = document.getElementById('q').value.toLowerCase().trim();
+      const brandSel = document.getElementById('brandFilter').value;
+      const catSel = document.getElementById('catFilter').value;
+      const cards = document.getElementById('cards');
+      cards.innerHTML='';
+
+      const items = DB.filter(x=> (!brandSel || x.brand===brandSel) && (!catSel || x.category===catSel) &&
+                                  (q==='' || (x.brand+' '+x.product).toLowerCase().includes(q)) );
+
+      let matches=0;
+      items.forEach(x=>{
+        const shade = bestShade(x.brand, depth, undertone);
+        const matched = !!shade || x.category!=='Foundation';
+        if(matched) matches++;
+        const card = document.createElement('div'); card.className='cardx';
+        const img = document.createElement('div'); img.className='img'; img.style.background = `linear-gradient(180deg, ${hex}, #111)`; card.appendChild(img);
+        const meta = document.createElement('div'); meta.className='meta';
+        meta.innerHTML = `
+          <div class="title">${x.product}</div>
+          <div class="brand">${x.brand} · <span class="badge">${x.category}</span></div>
+          <div class="shade">${x.category==='Foundation' ? `Suggested Shade: <strong>${shade||'— (approx)'}</strong>` : `Works with ${undertone} undertones`}</div>
+          <div class="shade" style="opacity:.8">${x.note||''}</div>
+          <div class="buy">
+            <button class="link" onclick="saveChoice('${x.brand}','${x.product}','${shade||''}')">Save</button>
+            <a class="link" href="#" onclick="alert('Open brand finder for ${x.brand}'); return false;">Brand Finder</a>
+          </div>
+        `;
+        card.appendChild(meta);
+        cards.appendChild(card);
+      });
+      document.getElementById('matchCount').textContent = matches;
+    }
+
+    function saveChoice(brand, product, shade){
+      const key='savedChoices';
+      const prev = JSON.parse(localStorage.getItem(key)||'[]');
+      prev.push({brand, product, shade, ts:Date.now()});
+      localStorage.setItem(key, JSON.stringify(prev));
+      alert('Saved to this device!');
+    }
+
+    // ---- Filters ----
+    (function initFilters(){
+      const sel = document.getElementById('brandFilter');
+      const opt = document.createElement('option'); opt.value=''; opt.textContent='All Brands'; sel.appendChild(opt);
+      BRAND_SET.forEach(b=>{ const o=document.createElement('option'); o.value=b; o.textContent=b; sel.appendChild(o); });
+      sel.addEventListener('change', ()=>updateUI('—'));
+      document.getElementById('catFilter').addEventListener('change', ()=>updateUI('—'));
+      document.getElementById('q').addEventListener('input', ()=>updateUI('—'));
+    })();
+
+    // ---- Events ----
+    const tune = document.getElementById('tune');
+    tune.addEventListener('input', ()=>updateUI('—'));
+
+    fileInput.addEventListener('change', async (e)=>{
+      const f = e.target.files[0]; if(!f) return;
+      const url = URL.createObjectURL(f);
+      const im = await loadImage(url);
+      drawImageToCanvas(im);
+    });
+
+    drop.addEventListener('dragover', (e)=>{ e.preventDefault(); drop.classList.add('dragover'); });
+    drop.addEventListener('dragleave', ()=> drop.classList.remove('dragover'));
+    drop.addEventListener('drop', async (e)=>{
+      e.preventDefault(); drop.classList.remove('dragover');
+      const f = e.dataTransfer.files[0]; if(!f) return;
+      const url = URL.createObjectURL(f);
+      const im = await loadImage(url);
+      drawImageToCanvas(im);
+    });
+
+    document.getElementById('demoBtn').addEventListener('click', useDemo);
+    document.getElementById('resetBtn').addEventListener('click', ()=>{ ctx.clearRect(0,0,canvas.width,canvas.height); imgLoaded=false; document.getElementById('hex').textContent='—'; document.getElementById('hexSwatch').style.background='transparent'; document.getElementById('depth').textContent='—'; document.getElementById('undertone').textContent='—'; document.getElementById('conf').textContent='—'; document.getElementById('matchCount').textContent='0'; document.getElementById('palette').innerHTML=''; document.getElementById('cards').innerHTML=''; tune.value=0; document.getElementById('tuneVal').textContent='0'; });
+
+    // Init
+    window.addEventListener('resize', ()=>{ if(imgLoaded) drawImageToCanvas(img); });
+    useDemo();
+  </script>
+</body>
+</html>
